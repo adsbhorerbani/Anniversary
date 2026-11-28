@@ -590,15 +590,15 @@ function openAdm(){DR=JSON.parse(JSON.stringify(CFG));drawAdm();$('adm').style.d
 function closeAdm(){$('adm').style.display='none';$('abar').style.display='none'}
 function drawAdm(){
  const f=(k,l,t)=>`<label>${l}</label><input data-k="${k}" ${t?`type="${t}"`:''} value="${esc(DR[k])}">`;
- $('aw').innerHTML=`<h2>⚙ Admin Panel</h2><div style="font-size:.9rem;color:#6b4350">এখান থেকে সব বদলাও, তারপর নিচে <b>Save &amp; Publish</b> চাপো।</div>
+ $('aw').innerHTML=`<h2>⚙ Admin Panel</h2><div style="font-size:.9rem;color:#6b4350">এখান থেকে সব বদলাও, তারপর নিচে <b>Save &amp; Publish</b> চাপো। এতে <b>index.html</b> ডাউনলোড হবে, ওটা হোস্টিংয়ে আবার আপলোড করলেই সবার জন্য আপডেট হবে।</div>
  <h3>নাম ও লেখা</h3>${f('her','ওর নাম / ডাকনাম')}${f('sign','সই (শেষ পাতায়)')}${f('start','একসাথে থাকা শুরুর তারিখ ও সময়','datetime-local')}${f('top','হোম পেজের উপরের লাইন')}${f('sub','হোম পেজের নিচের লাইন')}${f('cdline','কাউন্টারের নিচের লাইন')}${f('wishAfter','মোমবাতি নেভার পর লেখা')}${f('ldate','চিঠির তারিখ')}
  <h3>চিঠি</h3><label>প্রতিটা প্যারাগ্রাফ আলাদা লাইনে লেখো (শেষ লাইনটা বড় ও bold হবে)</label><textarea data-k="letter" style="min-height:200px">${esc(DR.letter.join('\n'))}</textarea>
  <h3>Our Story (ক্যামেরার ছবি)</h3><div id="fl">${DR.frames.map((fr,i)=>`<div class="fr2"><b>ফ্রেম ${i+1}</b>
   <label>ক্যাপশন</label><input data-f="${i}" data-p="cap" value="${esc(fr.cap)}">
   <label>ইমোজি (ছবি না থাকলে)</label><input data-f="${i}" data-p="e" value="${esc(fr.e)}">
-  ${fr.img?`<img src="${esc(fr.img)}" alt="">`:''}<label>ছবি</label>
-  ${assetsCap?`<input type="file" accept="image/*" onchange="upImg(${i},this)">`:`<input data-f="${i}" data-p="img" placeholder="ছবির লিংক বা ফাইলের নাম" value="${esc(fr.img)}">`}
-  <button class="g" onclick="mvF(${i},-1)">↑</button><button class="g" onclick="mvF(${i},1)">↓</button>${fr.img?`<button class="g" onclick="DR.frames[${i}].img='';drawAdm()">ছবি সরাও</button>`:''}<button class="r" onclick="rmF(${i})">মুছো</button></div>`).join('')}</div>
+  ${fr.img?`<img src="${esc(fr.img)}" alt="">`:''}<label>ছবি (গ্যালারি থেকে বেছে নাও)</label>
+  <input type="file" accept="image/*" onchange="upImg(${i},this)">
+  <button class="g" onclick="mvF(${i},-1)">↑</button><button class="g" onclick="mvF(${i},1)">↓</button>${fr.img?`<button class="g" onclick="syncAdm();DR.frames[${i}].img='';drawAdm()">ছবি সরাও</button>`:''}<button class="r" onclick="rmF(${i})">মুছো</button></div>`).join('')}</div>
  <button class="g" onclick="syncAdm();DR.frames.push({e:'💗',img:'',cap:'New memory'});drawAdm()">+ নতুন ফ্রেম</button>
  <h3>Wish Jar নোট</h3><label>প্রতিটা নোট আলাদা লাইনে (যত খুশি যোগ করো)</label><textarea data-k="notes" style="min-height:200px">${esc(DR.notes.join('\n'))}</textarea>
  <h3>গেম (Catch My Heart)</h3>${f('goal','কয়টা হার্ট ধরলে জিতবে','number')}${f('gameWin','জিতলে কী লেখা আসবে')}
@@ -614,19 +614,23 @@ function syncAdm(){
  document.querySelectorAll('#aw [data-f]').forEach(e=>{DR.frames[+e.dataset.f][e.dataset.p]=e.value})}
 function mvF(i,d){syncAdm();const j=i+d;if(j<0||j>=DR.frames.length)return;[DR.frames[i],DR.frames[j]]=[DR.frames[j],DR.frames[i]];drawAdm()}
 function rmF(i){syncAdm();DR.frames.splice(i,1);drawAdm()}
-async function upImg(i,el){const file=el.files[0];if(!file)return;syncAdm();msg('ছবি আপলোড হচ্ছে…');
- try{const r=await assetsCap.upload(file);DR.frames[i].img=r.url;msg('আপলোড হয়েছে ✓');drawAdm()}catch(e){msg('আপলোড ব্যর্থ: '+(e.message||e.code||''))}}
+function shrink(file){return new Promise((ok,no)=>{const im=new Image(),u=URL.createObjectURL(file);
+ im.onload=()=>{const m=900,s=Math.min(1,m/Math.max(im.width,im.height)),c=document.createElement('canvas');c.width=Math.round(im.width*s);c.height=Math.round(im.height*s);
+  c.getContext('2d').drawImage(im,0,0,c.width,c.height);URL.revokeObjectURL(u);ok(c.toDataURL('image/jpeg',.8))};
+ im.onerror=()=>no(new Error('ছবি পড়া যায়নি'));im.src=u})}
+async function upImg(i,el){const file=el.files[0];if(!file)return;syncAdm();msg('ছবি প্রসেস হচ্ছে…');
+ try{if(assetsCap){const r=await assetsCap.upload(file);DR.frames[i].img=r.url}else{DR.frames[i].img=await shrink(file)}msg('ছবি যোগ হয়েছে ✓');drawAdm()}catch(e){msg('ব্যর্থ: '+(e.message||e.code||''))}}
 function applyDraft(){syncAdm();CFG=JSON.parse(JSON.stringify(DR));try{localStorage.setItem('anniv_draft',JSON.stringify(CFG))}catch(e){}render();msg('প্রিভিউ চালু (শুধু তোমার ডিভাইসে) — সবার জন্য করতে Save & Publish চাপো');closeAdm();go(0)}
 function buildHtml(){const j=JSON.stringify(CFG).replace(/</g,'\\u003c');
  return BASE.replace(/(<script id="cfg" type="application\/json">)[\s\S]*?(<\/script>)/,(m,a,b)=>a+j+b)}
 async function doPublish(){syncAdm();CFG=JSON.parse(JSON.stringify(DR));try{localStorage.setItem('anniv_draft',JSON.stringify(CFG))}catch(e){}
- if(!artifactCap){msg('এই ভিউ থেকে সরাসরি পাবলিশ হবে না — "Download HTML" ব্যবহার করো');return}
+ if(!artifactCap){await dlHtml();msg('index.html ডাউনলোড হয়েছে ✓ — এটা হোস্টিংয়ে আপলোড করলেই সবার জন্য আপডেট হবে');return}
  msg('পাবলিশ হচ্ছে…');try{await artifactCap.publish(buildHtml())}catch(e){msg('ব্যর্থ: '+(e.code||e.message||'')+(e.code=='conflict'?' (পেজ রিলোড হবে)':''))}}
 function exportJ(){syncAdm();const t=JSON.stringify(DR,null,1);navigator.clipboard?.writeText(t).then(()=>msg('JSON কপি হয়েছে ✓'),()=>prompt('কপি করো',t))}
 function importJ(){const t=prompt('JSON পেস্ট করো');if(!t)return;try{DR=Object.assign({},DEFAULT,JSON.parse(t));drawAdm()}catch(e){alert('ভুল JSON')}}
 async function dlHtml(){syncAdm();CFG=JSON.parse(JSON.stringify(DR));const h=buildHtml();
- try{const d=await claude.use('downloads');if(d){await d.save({filename:'anniversary.html',data:h});return}}catch(e){}
- const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([h],{type:'text/html'}));a.download='anniversary.html';a.click()}
+ try{const d=await claude.use('downloads');if(d){await d.save({filename:'index.html',data:h});return}}catch(e){}
+ const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([h],{type:'text/html'}));a.download='index.html';a.click()}
 
 addEventListener('pointerdown',()=>{if(!ac)startMusic()});
 render();go(0);initCaps();
